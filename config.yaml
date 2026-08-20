@@ -1,0 +1,38 @@
+app:
+  name: Video Hash Detector
+  host: 0.0.0.0
+  port: 8080
+  debug: true
+
+storage:
+  # SQLite for local deploy; swap DATABASE_URL / engine for Postgres at scale
+  database_url: "sqlite:///./data/video_hash.db"
+  upload_dir: "./data/uploads"
+  blacklist_media_dir: "./data/blacklist_media"
+
+hashing:
+  # Exact cryptographic hash of the raw file bytes
+  exact_algorithm: sha256
+  # Sample one frame every N seconds (or at least min_frames)
+  frame_sample_interval_sec: 1.0
+  min_frames: 8
+  max_frames: 64
+  # Perceptual hash: phash | dhash | whash
+  perceptual_algo: phash
+  hash_size: 16  # 16 => 256-bit perceptual hash
+
+similarity:
+  # Max Hamming distance (normalized 0..1) for a frame pair to count as "matched"
+  frame_match_distance: 0.15
+  # Decision thresholds on similarity score (0..1)
+  match_threshold: 0.85      # >= => MATCH (auto block / known-bad)
+  review_threshold: 0.55     # >= and < match => REVIEW (send to human)
+  # Below review_threshold => IGNORE
+  top_k: 5
+
+ingestion:
+  mode: upload  # upload | kafka (kafka adapter is stubbed for future wiring)
+  kafka:
+    bootstrap_servers: "localhost:9092"
+    topic: "video.ingest"
+    group_id: "video-hash-detector"

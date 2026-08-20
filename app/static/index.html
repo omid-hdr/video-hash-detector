@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Video Hash Detector</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --panel: #1a2332;
+      --panel2: #243044;
+      --text: #e8eef7;
+      --muted: #9aa8bc;
+      --accent: #3d8bfd;
+      --match: #e35d6a;
+      --review: #e6a23c;
+      --ignore: #3cb371;
+      --border: #2e3b50;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Tahoma, "Segoe UI", sans-serif;
+      background: radial-gradient(1200px 600px at 100% -10%, #1b2a44, transparent), var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 28px 18px 60px; }
+    h1 { margin: 0 0 6px; font-size: 1.6rem; }
+    .sub { color: var(--muted); margin-bottom: 24px; line-height: 1.6; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: linear-gradient(180deg, var(--panel), #151c28);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 1.1rem; }
+    label { display: block; color: var(--muted); font-size: 0.85rem; margin: 10px 0 6px; }
+    input[type="text"], input[type="file"], textarea {
+      width: 100%;
+      background: var(--panel2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    button {
+      margin-top: 14px;
+      background: var(--accent);
+      color: white;
+      border: 0;
+      border-radius: 10px;
+      padding: 11px 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.55; cursor: wait; }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+    .MATCH { background: color-mix(in srgb, var(--match) 25%, transparent); color: #ffb3ba; }
+    .REVIEW { background: color-mix(in srgb, var(--review) 25%, transparent); color: #ffd59a; }
+    .IGNORE { background: color-mix(in srgb, var(--ignore) 25%, transparent); color: #a6f0c4; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.92rem; }
+    th, td { border-bottom: 1px solid var(--border); padding: 8px 6px; text-align: right; }
+    th { color: var(--muted); font-weight: 600; }
+    .mono { font-family: var(--mono); font-size: 0.8rem; direction: ltr; text-align: left; }
+    .full { grid-column: 1 / -1; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+    .muted { color: var(--muted); }
+    pre {
+      background: #0c1118;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      overflow: auto;
+      direction: ltr;
+      text-align: left;
+      font-size: 0.78rem;
+      max-height: 360px;
+    }
+    .bar {
+      height: 8px;
+      background: #2a3548;
+      border-radius: 99px;
+      overflow: hidden;
+      margin-top: 4px;
+    }
+    .bar > span { display: block; height: 100%; background: var(--accent); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>سامانه کشف هش و شباهت ویدیو</h1>
+    <p class="sub">
+      فایل‌های سیاه (blacklist) را آپلود کنید تا SHA-256 و هش ادراکی فریم‌ها ذخیره شود.
+      سپس ویدیوی تست را بدهید تا شباهت درصدی و تصمیم <b>MATCH / REVIEW / IGNORE</b> محاسبه شود.
+    </p>
+
+    <div class="grid">
+      <section class="card">
+        <h2>۱) آپلود لیست سیاه</h2>
+        <label>برچسب (اختیاری)</label>
+        <input id="bl-label" type="text" placeholder="مثلاً known-bad-01" />
+        <label>یادداشت</label>
+        <input id="bl-notes" type="text" placeholder="توضیح کوتاه" />
+        <label>فایل ویدیو</label>
+        <input id="bl-file" type="file" accept="video/*,.mp4,.mkv,.avi,.mov,.webm" />
+        <button id="bl-btn" onclick="uploadBlacklist()">افزودن به بانک سیاه</button>
+        <p id="bl-status" class="muted"></p>
+      </section>
+
+      <section class="card">
+        <h2>۲) تست ویدیو</h2>
+        <label>فایل ویدیوی probe</label>
+        <input id="probe-file" type="file" accept="video/*,.mp4,.mkv,.avi,.mov,.webm" />
+        <button id="probe-btn" onclick="runDetect()">محاسبه هش و مقایسه</button>
+        <p id="probe-status" class="muted"></p>
+      </section>
+
+      <section class="card full">
+        <div class="row">
+          <h2>لیست سیاه فعلی</h2>
+          <button onclick="refreshBlacklist()" style="margin-top:0;background:#40506a">بروزرسانی</button>
+        </div>
+        <div id="bl-table"></div>
+      </section>
+
+      <section class="card full">
+        <h2>نتیجه تشخیص</h2>
+        <div id="result" class="muted">هنوز نتیجه‌ای نیست.</div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    async function refreshBlacklist() {
+      const res = await fetch('/api/blacklist');
+      const data = await res.json();
+      if (!data.items.length) {
+        document.getElementById('bl-table').innerHTML = '<p class="muted">خالی است — چند ویدیوی سیاه آپلود کنید.</p>';
+        return;
+      }
+      const rows = data.items.map(it => `
+        <tr>
+          <td>${it.id}</td>
+          <td>${escapeHtml(it.label || '')}</td>
+          <td>${escapeHtml(it.original_filename)}</td>
+          <td>${Number(it.duration_sec).toFixed(1)}s</td>
+          <td>${it.sampled_frame_count}</td>
+          <td class="mono">${it.exact_sha256.slice(0, 16)}…</td>
+        </tr>`).join('');
+      document.getElementById('bl-table').innerHTML = `
+        <table>
+          <thead><tr><th>ID</th><th>برچسب</th><th>نام فایل</th><th>مدت</th><th>فریم</th><th>SHA-256</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>`;
+    }
+
+    async function uploadBlacklist() {
+      const file = document.getElementById('bl-file').files[0];
+      if (!file) return alert('فایل را انتخاب کنید');
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('label', document.getElementById('bl-label').value);
+      fd.append('notes', document.getElementById('bl-notes').value);
+      const btn = document.getElementById('bl-btn');
+      btn.disabled = true;
+      document.getElementById('bl-status').textContent = 'در حال هش و ذخیره…';
+      try {
+        const res = await fetch('/api/blacklist/upload', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'upload failed');
+        document.getElementById('bl-status').textContent =
+          `ذخیره شد — id=${data.item.id} | frames=${data.item.sampled_frame_count} | sha=${data.item.exact_sha256.slice(0,12)}…`;
+        await refreshBlacklist();
+      } catch (e) {
+        document.getElementById('bl-status').textContent = 'خطا: ' + e.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function runDetect() {
+      const file = document.getElementById('probe-file').files[0];
+      if (!file) return alert('ویدیوی تست را انتخاب کنید');
+      const fd = new FormData();
+      fd.append('file', file);
+      const btn = document.getElementById('probe-btn');
+      btn.disabled = true;
+      document.getElementById('probe-status').textContent = 'در حال محاسبه هش و مقایسه…';
+      try {
+        const res = await fetch('/api/detect', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(JSON.stringify(data.detail || data));
+        renderResult(data.result);
+        document.getElementById('probe-status').textContent = 'تمام شد';
+      } catch (e) {
+        document.getElementById('probe-status').textContent = 'خطا: ' + e.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function renderResult(r) {
+      const best = r.best_match;
+      const pct = best ? best.similarity_percent : 0;
+      const decision = r.decision;
+      const matches = (r.matches || []).map(m => `
+        <tr>
+          <td>${m.blacklist_id}</td>
+          <td>${escapeHtml(m.label)}</td>
+          <td>${escapeHtml(m.original_filename)}</td>
+          <td><b>${m.similarity_percent}%</b>
+            <div class="bar"><span style="width:${m.similarity_percent}%"></span></div>
+          </td>
+          <td>${m.matched_frames}/${m.compared_frames}</td>
+          <td><span class="badge ${m.decision}">${m.decision}</span></td>
+          <td>${m.exact_match ? 'بله' : 'خیر'}</td>
+        </tr>`).join('');
+
+      document.getElementById('result').innerHTML = `
+        <p>
+          تصمیم نهایی:
+          <span class="badge ${decision}">${decision}</span>
+          <span class="muted"> — ${escapeHtml(r.decision_reason)}</span>
+        </p>
+        <p class="mono">probe sha256: ${r.probe.exact_sha256}</p>
+        <p class="muted">فریم نمونه‌برداری‌شده: ${r.probe.sampled_frame_count} | مدت: ${Number(r.probe.duration_sec).toFixed(2)}s</p>
+        <p>بهترین شباهت: <b>${pct}%</b> ${best ? ('با «' + escapeHtml(best.label) + '»') : ''}</p>
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th><th>برچسب</th><th>فایل سیاه</th><th>شباهت</th><th>فریم match</th><th>تصمیم</th><th>Exact</th>
+            </tr>
+          </thead>
+          <tbody>${matches || '<tr><td colspan="7">موردی در لیست سیاه نیست</td></tr>'}</tbody>
+        </table>
+        <details style="margin-top:12px">
+          <summary>JSON خام</summary>
+          <pre>${escapeHtml(JSON.stringify(r, null, 2))}</pre>
+        </details>`;
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    refreshBlacklist();
+  </script>
+</body>
+</html>
